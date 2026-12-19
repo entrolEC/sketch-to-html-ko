@@ -11,6 +11,7 @@ from pathlib import Path
 from mlx_vlm import generate, load
 from mlx_vlm.prompt_utils import apply_chat_template
 from mlx_vlm.utils import load_config
+from PIL import UnidentifiedImageError
 
 from photo import load_photo
 from prompts import SHORT
@@ -47,6 +48,8 @@ class Handler(BaseHTTPRequestHandler):
             g = generate(model, processor, prompt, image=[load_photo(io.BytesIO(raw))], max_tokens=1200, temperature=0.0, verbose=False)
             html = re.sub(r'^```(?:html)?\s*|\s*```\s*$', '', g.text.strip())
             out = {'html': html, 'sec': round(time.time() - t, 1), 'tokens': g.generation_tokens}
+        except UnidentifiedImageError:
+            out = {'error': '사진 파일이 아니거나 읽을 수 없음'}
         except Exception as e:
             out = {'error': f'{type(e).__name__}: {e}'}
         self.send(json.dumps(out, ensure_ascii=False).encode(), 'application/json')
