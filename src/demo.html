@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>손그림 → HTML</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: "Apple SD Gothic Neo", sans-serif; color: #222; background: #f4f4f2 }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #ccc }
+  header b { font-size: 18px; margin-right: auto }
+  header span { font-size: 14px; color: #555 }
+  label.pick, header button { font: inherit; font-size: 14px; padding: 7px 14px; border: 1px solid #555; border-radius: 4px; background: #fff; cursor: pointer }
+  header button { background: #333; color: #fff; border-color: #333 }
+  header button:disabled { background: #bbb; border-color: #bbb; cursor: default }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 0.8fr 1.1fr; gap: 12px; padding: 12px 20px 20px }
+  section { min-height: 0; display: flex; flex-direction: column; background: #fff; border: 1px solid #ccc }
+  h2 { margin: 0; padding: 8px 12px; font-size: 14px; border-bottom: 1px solid #ddd }
+  .box { flex: 1; min-height: 0; overflow: auto; position: relative }
+  .photo { display: flex; align-items: center; justify-content: center; padding: 10px; color: #777; font-size: 14px }
+  .photo img { max-width: 100%; max-height: 100%; object-fit: contain }
+  .over { background: #eef3fa }
+  pre { margin: 0; padding: 12px; font: 12.5px/1.6 Menlo, "Apple SD Gothic Neo", monospace; white-space: pre-wrap; word-break: break-all }
+  iframe { border: 0; transform-origin: 0 0; position: absolute; left: 0; top: 0 }
+</style>
+</head>
+<body>
+<header><b>손그림 → HTML</b><span id="state"></span><label class="pick">사진 고르기<input id="file" type="file" accept="image/*" hidden></label><button id="run" disabled>변환</button></header>
+<main>
+  <section><h2>손그림</h2><div class="box photo" id="photo">사진을 고르거나 여기로 끌어다 놓기</div></section>
+  <section><h2>생성된 HTML</h2><div class="box"><pre id="code"></pre></div></section>
+  <section><h2>화면</h2><div class="box" id="view"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let file;
+function pick(f) {
+  if (!f) return;
+  file = f;
+  const img = new Image();
+  img.src = URL.createObjectURL(f);
+  $('photo').replaceChildren(img);
+  $('code').textContent = $('state').textContent = '';
+  $('view').replaceChildren();
+  $('run').disabled = false;
+}
+$('file').onchange = e => pick(e.target.files[0]);
+$('photo').ondragover = e => { e.preventDefault(); $('photo').classList.add('over'); };
+$('photo').ondragleave = () => $('photo').classList.remove('over');
+$('photo').ondrop = e => { e.preventDefault(); $('photo').classList.remove('over'); pick(e.dataTransfer.files[0]); };
+
+// 태그마다 줄을 나눠 읽기 쉽게 보여 준다
+function pretty(html) {
+  let depth = 0;
+  return html.replace(/>\s*(?=<(?:\/?(?:nav|section|div|ul|li|table|tr|footer|body|form|label|h[1-3]|p|button|img|input|textarea|select)\b))/g, '>\n').split('\n').map(line => {
+    const open = (line.match(/<(?!\/|img|input)[a-z]/g) || []).length, close = (line.match(/<\//g) || []).length;
+    if (close > open) depth = Math.max(0, depth + open - close);
+    const out = '  '.repeat(depth) + line;
+    if (open > close) depth += open - close;
+    return out;
+  }).join('\n');
+}
+
+function show(html) {
+  const width = /class="mobile"/.test(html) ? 390 : 800;
+  const box = $('view'), k = Math.min(1, (box.clientWidth - 2) / width);
+  const frame = document.createElement('iframe');
+  frame.sandbox = 'allow-same-origin';
+  frame.style.width = width + 'px';
+  frame.style.transform = `scale(${k})`;
+  frame.srcdoc = `<!DOCTYPE html><link rel="stylesheet" href="/kit.css">${html}`;
+  frame.onload = () => frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px';
+  box.replaceChildren(frame);
+}
+
+$('run').onclick = async () => {
+  $('run').disabled = true;
+  $('state').textContent = '변환 중';
+  const r = await (await fetch('/convert', { method: 'POST', body: file })).json();
+  $('run').disabled = false;
+  if (r.error) { $('state').textContent = r.error; return; }
+  $('state').textContent = `${r.sec}초, ${r.tokens}토큰`;
+  $('code').textContent = pretty(r.html);
+  show(r.html);
+};
+</script>
+</body>
+</html>
